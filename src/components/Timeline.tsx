@@ -1,3 +1,4 @@
+import React from "react";
 import { PenTool, Feather, BookOpen, Palette, Sparkles } from "lucide-react";
 
 interface Milestone {

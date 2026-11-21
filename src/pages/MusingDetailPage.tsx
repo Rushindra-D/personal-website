@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Calendar, Clock, Feather, Eye, Share2, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Calendar, Clock, Feather, Eye, Share2, Sparkles } from "lucide-react";
 import { useData } from "../context/DataContext";
 import { ArtworkLightbox } from "../components/ArtworkLightbox";
+import { Breadcrumbs } from "../components/Breadcrumbs";
 import { SEO } from "../components/SEO";
 
 export const MusingDetailPage: React.FC = () => {
@@ -14,6 +15,9 @@ export const MusingDetailPage: React.FC = () => {
   const [copied, setCopied] = useState(false);
 
   const musing = musings.find((m) => m.slug === slug || m.id === slug);
+  const currentIndex = musings.findIndex((m) => m.slug === slug || m.id === slug);
+  const prevMusing = currentIndex > 0 ? musings[currentIndex - 1] : musings[musings.length - 1];
+  const nextMusing = currentIndex < musings.length - 1 ? musings[currentIndex + 1] : musings[0];
 
   useEffect(() => {
     const handleScroll = () => {
@@ -57,6 +61,20 @@ export const MusingDetailPage: React.FC = () => {
 
   const hasSketches = Boolean(musing.sketches && musing.sketches.length > 0);
 
+  const isoDate = (() => {
+    if (!musing.date) return undefined;
+    if (/^\d{4}-\d{2}-\d{2}/.test(musing.date)) return musing.date.slice(0, 10);
+    const months: Record<string, string> = {
+      january: "01", february: "02", march: "03", april: "04", may: "05", june: "06",
+      july: "07", august: "08", september: "09", october: "10", november: "11", december: "12"
+    };
+    const parts = musing.date.trim().toLowerCase().split(/\s+/);
+    if (parts.length === 2 && months[parts[0]] && /^\d{4}$/.test(parts[1])) {
+      return `${parts[1]}-${months[parts[0]]}-01`;
+    }
+    return undefined;
+  })();
+
   const articleJsonLd = {
     "@context": "https://schema.org",
     "@type": "Article",
@@ -67,7 +85,7 @@ export const MusingDetailPage: React.FC = () => {
       name: musing.author || "Rishitha Gorupati",
       url: "https://www.rishithagorupati.com/",
     },
-    datePublished: musing.date,
+    datePublished: isoDate || musing.date,
     url: `https://www.rishithagorupati.com/musings/${musing.slug}`,
     image: musing.coverImage
       ? musing.coverImage.startsWith("http")
@@ -75,6 +93,12 @@ export const MusingDetailPage: React.FC = () => {
         : `https://www.rishithagorupati.com${musing.coverImage}`
       : undefined,
   };
+
+  const breadcrumbsList = [
+    { name: "Home", path: "/" },
+    { name: "Musings", path: "/musings" },
+    { name: musing.title, path: `/musings/${musing.slug}` },
+  ];
 
   return (
     <>
@@ -85,6 +109,7 @@ export const MusingDetailPage: React.FC = () => {
         type="article"
         image={musing.coverImage}
         jsonLd={articleJsonLd}
+        breadcrumbs={breadcrumbsList}
       />
       <div>
         {/* Top Reading Progress Bar */}
@@ -96,6 +121,17 @@ export const MusingDetailPage: React.FC = () => {
       </div>
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-12">
+        {/* Breadcrumbs Navigation */}
+        <div>
+          <Breadcrumbs
+            items={[
+              { label: "Home", path: "/" },
+              { label: "Musings", path: "/musings" },
+              { label: musing.title },
+            ]}
+          />
+        </div>
+
         {/* Navigation & Controls */}
         <div className="flex items-center justify-between border-b border-[#EFE9DD] pb-6">
           <Link
@@ -401,6 +437,37 @@ export const MusingDetailPage: React.FC = () => {
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {/* Previous / Next Journal Navigation */}
+          {musings.length > 1 && prevMusing && nextMusing && (
+            <div className="pt-10 border-t border-[#EFE9DD] flex items-center justify-between gap-4">
+              <Link
+                to={`/musings/${prevMusing.slug}`}
+                className="group flex flex-col items-start text-left focus:outline-none"
+              >
+                <span className="inline-flex items-center text-[10px] uppercase tracking-widest text-[#968D81] group-hover:text-[#856E4E] transition-colors">
+                  <ArrowLeft className="w-3 h-3 mr-1" />
+                  Previous Journal
+                </span>
+                <span className="font-serif text-base sm:text-lg text-[#221E1B] group-hover:text-[#856E4E] transition-colors line-clamp-1 max-w-xs">
+                  &ldquo;{prevMusing.title}&rdquo;
+                </span>
+              </Link>
+
+              <Link
+                to={`/musings/${nextMusing.slug}`}
+                className="group flex flex-col items-end text-right focus:outline-none"
+              >
+                <span className="inline-flex items-center text-[10px] uppercase tracking-widest text-[#968D81] group-hover:text-[#856E4E] transition-colors">
+                  Next Journal
+                  <ArrowRight className="w-3 h-3 ml-1" />
+                </span>
+                <span className="font-serif text-base sm:text-lg text-[#221E1B] group-hover:text-[#856E4E] transition-colors line-clamp-1 max-w-xs">
+                  &ldquo;{nextMusing.title}&rdquo;
+                </span>
+              </Link>
             </div>
           )}
 

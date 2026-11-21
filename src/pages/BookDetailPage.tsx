@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, ShoppingBag, ExternalLink, Feather } from "lucide-react";
 import { useData } from "../context/DataContext";
+import { Breadcrumbs } from "../components/Breadcrumbs";
 import { SEO } from "../components/SEO";
 
 export const BookDetailPage: React.FC = () => {
@@ -68,6 +69,12 @@ export const BookDetailPage: React.FC = () => {
     description: bookDescription,
   };
 
+  const breadcrumbsList = [
+    { name: "Home", path: "/" },
+    { name: "Books", path: "/books" },
+    { name: book.title, path: `/books/${book.slug}` },
+  ];
+
   return (
     <>
       <SEO
@@ -77,17 +84,27 @@ export const BookDetailPage: React.FC = () => {
         type="book"
         image={book.coverFront}
         jsonLd={bookJsonLd}
+        breadcrumbs={breadcrumbsList}
       />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 py-12 sm:py-20 space-y-16">
-      {/* Back Button */}
-      <div>
-        <Link
-          to="/books"
-          className="inline-flex items-center text-xs uppercase tracking-[0.16em] font-medium text-[#736B61] hover:text-[#221E1B] transition-colors"
-        >
-          <ArrowLeft className="w-3.5 h-3.5 mr-2" />
-          Back to Books
-        </Link>
+      {/* Breadcrumbs & Back Navigation */}
+      <div className="space-y-4">
+        <Breadcrumbs
+          items={[
+            { label: "Home", path: "/" },
+            { label: "Books", path: "/books" },
+            { label: book.title },
+          ]}
+        />
+        <div>
+          <Link
+            to="/books"
+            className="inline-flex items-center text-xs uppercase tracking-[0.16em] font-medium text-[#736B61] hover:text-[#221E1B] transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 mr-2" />
+            Back to Books
+          </Link>
+        </div>
       </div>
 
       {/* Main Book Detail Grid */}

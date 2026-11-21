@@ -20,36 +20,42 @@ import { NotFoundPage } from "./pages/NotFoundPage";
 import { AdminPage } from "./pages/AdminPage";
 import { DataProvider } from "./context/DataContext";
 
+export const AppContent: React.FC = () => {
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FDFBF7] text-[#24201D]">
+      <Navbar />
+      <main className="flex-1">
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/poetry" element={<PoetryPage />} />
+          <Route path="/poetry/:slug" element={<PoemDetailPage />} />
+          <Route path="/musings" element={<MusingsPage />} />
+          <Route path="/musings/:slug" element={<MusingDetailPage />} />
+          <Route path="/art" element={<Navigate to="/musings" replace />} />
+          <Route path="/music" element={<Navigate to="/musings" replace />} />
+          <Route path="/books" element={<BooksPage />} />
+          <Route path="/books/:slug" element={<BookDetailPage />} />
+          <Route path="/achievements" element={<AchievementsPage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/contact" element={<ContactPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+          <Route path="/disclaimer" element={<DisclaimerPage />} />
+          <Route path="/admin" element={<AdminPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </main>
+      <Footer />
+    </div>
+  );
+};
+
 export const App: React.FC = () => {
   return (
     <DataProvider>
       <BrowserRouter>
         <ScrollToTop />
-        <div className="min-h-screen flex flex-col bg-[#FDFBF7] text-[#24201D]">
-          <Navbar />
-          <main className="flex-1">
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/poetry" element={<PoetryPage />} />
-              <Route path="/poetry/:slug" element={<PoemDetailPage />} />
-              <Route path="/musings" element={<MusingsPage />} />
-              <Route path="/musings/:slug" element={<MusingDetailPage />} />
-              <Route path="/art" element={<Navigate to="/musings" replace />} />
-              <Route path="/music" element={<Navigate to="/musings" replace />} />
-              <Route path="/books" element={<BooksPage />} />
-              <Route path="/books/:slug" element={<BookDetailPage />} />
-              <Route path="/achievements" element={<AchievementsPage />} />
-              <Route path="/about" element={<AboutPage />} />
-              <Route path="/contact" element={<ContactPage />} />
-              <Route path="/privacy" element={<PrivacyPage />} />
-              <Route path="/terms" element={<TermsPage />} />
-              <Route path="/disclaimer" element={<DisclaimerPage />} />
-              <Route path="/admin" element={<AdminPage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
-          </main>
-          <Footer />
-        </div>
+        <AppContent />
       </BrowserRouter>
     </DataProvider>
   );

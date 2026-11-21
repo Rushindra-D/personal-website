@@ -8,6 +8,7 @@ interface SitemapUrlEntry {
   path: string;
   changefreq: 'daily' | 'weekly' | 'monthly';
   priority: string;
+  lastmod?: string;
 }
 
 interface PublishedJournalRecord {
@@ -15,6 +16,8 @@ interface PublishedJournalRecord {
   id?: unknown;
   published?: unknown;
   status?: unknown;
+  publishedAt?: unknown;
+  updatedAt?: unknown;
 }
 
 interface PublishedPoemRecord {
@@ -22,6 +25,8 @@ interface PublishedPoemRecord {
   id?: unknown;
   status?: unknown;
   published?: unknown;
+  publishedAt?: unknown;
+  updatedAt?: unknown;
 }
 
 const CANONICAL_BASE_URL = 'https://www.rishithagorupati.com';
@@ -54,6 +59,12 @@ function resolveBaseUrl(): string {
   return CANONICAL_BASE_URL;
 }
 
+function extractW3cDate(timestamp?: unknown): string | undefined {
+  if (typeof timestamp !== 'string') return undefined;
+  const match = timestamp.match(/^\d{4}-\d{2}-\d{2}/);
+  return match ? match[0] : undefined;
+}
+
 function readPublishedJournalSlugs(): string[] {
   try {
     const filePath = path.join(process.cwd(), 'src', 'data', 'journals.json');
@@ -80,14 +91,14 @@ function readPublishedJournalSlugs(): string[] {
   }
 }
 
-function readPublishedPoemSlugs(): string[] {
+function readPublishedPoemEntries(): Array<{ slug: string; lastmod?: string }> {
   try {
     const filePath = path.join(process.cwd(), 'src', 'data', 'poems.json');
     const raw = readFileSync(filePath, 'utf8');
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
 
-    const slugs: string[] = [];
+    const entries: Array<{ slug: string; lastmod?: string }> = [];
     for (const item of parsed) {
       if (!item || typeof item !== 'object') continue;
       const entry = item as PublishedPoemRecord;
@@ -98,9 +109,12 @@ function readPublishedPoemSlugs(): string[] {
           : typeof entry.id === 'string' && entry.id.trim()
           ? entry.id.trim()
           : '';
-      if (slug) slugs.push(slug);
+      if (!slug) continue;
+
+      const lastmod = extractW3cDate(entry.updatedAt) || extractW3cDate(entry.publishedAt);
+      entries.push({ slug, lastmod });
     }
-    return slugs;
+    return entries;
   } catch {
     return [];
   }
@@ -153,24 +167,28 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  const publishedPoemSlugs = readPublishedPoemSlugs();
-  const poemSlugsToInclude =
-    publishedPoemSlugs.length > 0
-      ? publishedPoemSlugs
+  const publishedPoems = readPublishedPoemEntries();
+  const poemEntriesToInclude =
+    publishedPoems.length > 0
+      ? publishedPoems
       : poems
           .filter(
             (p) =>
               p.status === 'published' ||
               (!p.status && p.status !== 'draft' && p.status !== 'archived')
           )
-          .map((p) => p.slug)
-          .filter(Boolean);
+          .map((p) => ({
+            slug: p.slug,
+            lastmod: extractW3cDate((p as any).updatedAt) || extractW3cDate((p as any).publishedAt),
+          }))
+          .filter((p) => Boolean(p.slug));
 
-  for (const slug of poemSlugsToInclude) {
+  for (const item of poemEntriesToInclude) {
     addEntry({
-      path: `/poetry/${encodeURIComponent(slug)}`,
+      path: `/poetry/${encodeURIComponent(item.slug)}`,
       changefreq: 'monthly',
       priority: '0.7',
+      lastmod: item.lastmod,
     });
   }
 
@@ -182,6 +200,7 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
         (entry) =>
           `  <url>\n` +
           `    <loc>${escapeXml(`${baseUrl}${entry.path}`)}</loc>\n` +
+          (entry.lastmod ? `    <lastmod>${entry.lastmod}</lastmod>\n` : '') +
           `    <changefreq>${entry.changefreq}</changefreq>\n` +
           `    <priority>${entry.priority}</priority>\n` +
           `  </url>`

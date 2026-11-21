@@ -8,6 +8,7 @@ export interface SEOProps {
   type?: "website" | "article" | "book";
   image?: string;
   jsonLd?: Record<string, unknown> | Array<Record<string, unknown>>;
+  breadcrumbs?: Array<{ name: string; path: string }>;
 }
 
 const CANONICAL_DOMAIN = "https://www.rishithagorupati.com";
@@ -59,6 +60,7 @@ export const SEO: React.FC<SEOProps> = ({
   type = "website",
   image,
   jsonLd,
+  breadcrumbs,
 }) => {
   const location = useLocation();
 
@@ -96,14 +98,38 @@ export const SEO: React.FC<SEOProps> = ({
     setMetaTag("name", "twitter:image", imageUrl);
 
     // 7. Schema.org JSON-LD Structured Data
-    setJsonLdScript(jsonLd);
+    const effectiveJsonLd: Array<Record<string, unknown>> = [];
+    if (jsonLd) {
+      if (Array.isArray(jsonLd)) {
+        effectiveJsonLd.push(...jsonLd);
+      } else {
+        effectiveJsonLd.push(jsonLd);
+      }
+    }
+
+    if (breadcrumbs && breadcrumbs.length > 0) {
+      effectiveJsonLd.push({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        itemListElement: breadcrumbs.map((crumb, idx) => ({
+          "@type": "ListItem",
+          position: idx + 1,
+          name: crumb.name,
+          item: crumb.path.startsWith("http")
+            ? crumb.path
+            : `${CANONICAL_DOMAIN}${crumb.path.startsWith("/") ? "" : "/"}${crumb.path}`,
+        })),
+      });
+    }
+
+    setJsonLdScript(effectiveJsonLd.length > 0 ? effectiveJsonLd : undefined);
 
     return () => {
       // Clean up dynamic script on unmount
       const script = document.getElementById("seo-json-ld");
       if (script) script.remove();
     };
-  }, [title, description, canonicalPath, type, image, jsonLd, location.pathname]);
+  }, [title, description, canonicalPath, type, image, jsonLd, breadcrumbs, location.pathname]);
 
   return null;
 };

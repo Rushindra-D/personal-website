@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Feather, BookOpen } from "lucide-react";
 import { useData } from "../context/DataContext";
+import { Breadcrumbs } from "../components/Breadcrumbs";
 import { SEO } from "../components/SEO";
 
 export const PoemDetailPage: React.FC = () => {
@@ -62,6 +63,7 @@ export const PoemDetailPage: React.FC = () => {
   const poemJsonLd = {
     "@context": "https://schema.org",
     "@type": "CreativeWork",
+    genre: "Poetry",
     name: currentPoem.title,
     headline: currentPoem.title,
     author: {
@@ -73,6 +75,12 @@ export const PoemDetailPage: React.FC = () => {
     text: currentPoem.content,
   };
 
+  const breadcrumbsList = [
+    { name: "Home", path: "/" },
+    { name: "Poetry", path: "/poetry" },
+    { name: currentPoem.title, path: `/poetry/${currentPoem.slug}` },
+  ];
+
   return (
     <>
       <SEO
@@ -80,6 +88,7 @@ export const PoemDetailPage: React.FC = () => {
         description={`Read the original poem "${currentPoem.title}" by Rishitha Gorupati: ${poemExcerpt}`}
         canonicalPath={`/poetry/${currentPoem.slug}`}
         jsonLd={poemJsonLd}
+        breadcrumbs={breadcrumbsList}
       />
       <div>
         {/* Subtle Top Reading Progress Indicator */}
@@ -91,6 +100,17 @@ export const PoemDetailPage: React.FC = () => {
       </div>
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20">
+        {/* Breadcrumbs Navigation */}
+        <div className="mb-6">
+          <Breadcrumbs
+            items={[
+              { label: "Home", path: "/" },
+              { label: "Poetry", path: "/poetry" },
+              { label: currentPoem.title },
+            ]}
+          />
+        </div>
+
         {/* Back navigation */}
         <div className="mb-10 flex items-center justify-between border-b border-[#EFE9DD] pb-4">
           <Link
