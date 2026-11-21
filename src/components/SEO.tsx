@@ -9,6 +9,7 @@ export interface SEOProps {
   image?: string;
   jsonLd?: Record<string, unknown> | Array<Record<string, unknown>>;
   breadcrumbs?: Array<{ name: string; path: string }>;
+  noindex?: boolean;
 }
 
 const CANONICAL_DOMAIN = "https://www.rishithagorupati.com";
@@ -61,6 +62,7 @@ export const SEO: React.FC<SEOProps> = ({
   image,
   jsonLd,
   breadcrumbs,
+  noindex = false,
 }) => {
   const location = useLocation();
 
@@ -68,7 +70,14 @@ export const SEO: React.FC<SEOProps> = ({
     // 1. Page Title
     document.title = title;
 
-    // 2. Canonical URL (always enforce preferred https://www.rishithagorupati.com domain)
+    // 2. Robots meta tag
+    if (noindex) {
+      setMetaTag("name", "robots", "noindex, nofollow, noarchive");
+    } else {
+      setMetaTag("name", "robots", "index, follow, max-image-preview:large");
+    }
+
+    // 3. Canonical URL (always enforce preferred https://www.rishithagorupati.com domain)
     const cleanPath = (canonicalPath || location.pathname || "/").replace(/\/+$/, "") || "/";
     const canonicalUrl = cleanPath === "/" ? `${CANONICAL_DOMAIN}/` : `${CANONICAL_DOMAIN}${cleanPath}`;
     setCanonicalUrl(canonicalUrl);
@@ -129,7 +138,7 @@ export const SEO: React.FC<SEOProps> = ({
       const script = document.getElementById("seo-json-ld");
       if (script) script.remove();
     };
-  }, [title, description, canonicalPath, type, image, jsonLd, breadcrumbs, location.pathname]);
+  }, [title, description, canonicalPath, type, image, jsonLd, breadcrumbs, noindex, location.pathname]);
 
   return null;
 };

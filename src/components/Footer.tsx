@@ -146,6 +146,7 @@ export const Footer: React.FC = () => {
             <span>•</span>
             <Link
               to="/admin"
+              rel="nofollow"
               className="inline-flex items-center text-[#856E4E] hover:text-[#221E1B] transition-colors"
               title="Author &amp; Admin Portal"
             >

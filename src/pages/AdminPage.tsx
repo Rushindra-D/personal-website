@@ -28,6 +28,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { useData } from "../context/DataContext";
+import { SEO } from "../components/SEO";
 import type { Poem } from "../data/poems";
 import type { Book } from "../data/books";
 import { BUILT_IN_MUSINGS, type JournalEntry } from "../data/musings";
@@ -1019,82 +1020,90 @@ export const AdminPage: React.FC = () => {
   // LOGIN SCREEN
   if (isCheckingAuth) {
     return (
-      <div className="min-h-[60vh] flex items-center justify-center px-4 py-16">
-        <div className="flex items-center space-x-2 text-xs uppercase tracking-widest font-mono text-[#736B61]">
-          <Loader2 className="w-4 h-4 animate-spin text-[#856E4E]" />
-          <span>Verifying author session...</span>
+      <>
+        <SEO title="Author Portal | Rishitha Gorupati" description="Author administrative portal." noindex={true} />
+        <div className="min-h-[60vh] flex items-center justify-center px-4 py-16">
+          <div className="flex items-center space-x-2 text-xs uppercase tracking-widest font-mono text-[#736B61]">
+            <Loader2 className="w-4 h-4 animate-spin text-[#856E4E]" />
+            <span>Verifying author session...</span>
+          </div>
         </div>
-      </div>
+      </>
     );
   }
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-[75vh] flex items-center justify-center px-4 py-16">
-        <div className="max-w-md w-full bg-[#FDFBF7] border border-[#EAE3D6] rounded-sm p-8 sm:p-10 shadow-sm space-y-6 text-center">
-          <div className="w-12 h-12 rounded-full bg-[#F7F3EB] border border-[#E0D8CB] flex items-center justify-center text-[#856E4E] mx-auto">
-            <Lock className="w-5 h-5" />
-          </div>
-
-          <div className="space-y-2">
-            <h1 className="font-serif text-3xl text-[#221E1B] font-medium">
-              Author Portal
-            </h1>
-            <p className="font-serif italic text-sm text-[#736B61]">
-              Enter author credentials to publish journals permanently and manage site content.
-            </p>
-          </div>
-
-          <form onSubmit={handleLogin} className="space-y-4 text-left">
-            <div>
-              <label className="block text-xs uppercase tracking-widest font-mono text-[#4B453E] mb-1">
-                Passkey
-              </label>
-              <input
-                type="password"
-                required
-                disabled={isLoggingIn}
-                value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
-                placeholder="Enter author passkey..."
-                className="w-full px-4 py-3 bg-[#FBF9F5] border border-[#E0D8CB] rounded-sm text-sm text-[#221E1B] focus:outline-none focus:border-[#856E4E] focus:ring-1 focus:ring-[#856E4E] transition-all disabled:opacity-60"
-              />
+      <>
+        <SEO title="Author Portal | Rishitha Gorupati" description="Author administrative portal." noindex={true} />
+        <div className="min-h-[75vh] flex items-center justify-center px-4 py-16">
+          <div className="max-w-md w-full bg-[#FDFBF7] border border-[#EAE3D6] rounded-sm p-8 sm:p-10 shadow-sm space-y-6 text-center">
+            <div className="w-12 h-12 rounded-full bg-[#F7F3EB] border border-[#E0D8CB] flex items-center justify-center text-[#856E4E] mx-auto">
+              <Lock className="w-5 h-5" />
             </div>
 
-            {authError && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-sm text-xs text-[#C53030] flex items-start space-x-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{authError}</span>
+            <div className="space-y-2">
+              <h1 className="font-serif text-3xl text-[#221E1B] font-medium">
+                Author Portal
+              </h1>
+              <p className="font-serif italic text-sm text-[#736B61]">
+                Enter author credentials to publish journals permanently and manage site content.
+              </p>
+            </div>
+
+            <form onSubmit={handleLogin} className="space-y-4 text-left">
+              <div>
+                <label className="block text-xs uppercase tracking-widest font-mono text-[#4B453E] mb-1">
+                  Passkey
+                </label>
+                <input
+                  type="password"
+                  required
+                  disabled={isLoggingIn}
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="Enter author passkey..."
+                  className="w-full px-4 py-3 bg-[#FBF9F5] border border-[#E0D8CB] rounded-sm text-sm text-[#221E1B] focus:outline-none focus:border-[#856E4E] focus:ring-1 focus:ring-[#856E4E] transition-all disabled:opacity-60"
+                />
               </div>
-            )}
 
-            <button
-              type="submit"
-              disabled={isLoggingIn}
-              className="w-full py-3 bg-[#221E1B] text-[#FDFBF7] text-xs uppercase tracking-[0.18em] font-medium rounded-sm hover:bg-[#856E4E] transition-colors flex items-center justify-center space-x-2 disabled:opacity-60"
-            >
-              {isLoggingIn ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Verifying...</span>
-                </>
-              ) : (
-                <>
-                  <Unlock className="w-4 h-4" />
-                  <span>Enter Portal</span>
-                </>
+              {authError && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-sm text-xs text-[#C53030] flex items-start space-x-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{authError}</span>
+                </div>
               )}
-            </button>
-          </form>
 
+              <button
+                type="submit"
+                disabled={isLoggingIn}
+                className="w-full py-3 bg-[#221E1B] text-[#FDFBF7] text-xs uppercase tracking-[0.18em] font-medium rounded-sm hover:bg-[#856E4E] transition-colors flex items-center justify-center space-x-2 disabled:opacity-60"
+              >
+                {isLoggingIn ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Verifying...</span>
+                  </>
+                ) : (
+                  <>
+                    <Unlock className="w-4 h-4" />
+                    <span>Enter Portal</span>
+                  </>
+                )}
+              </button>
+            </form>
+
+          </div>
         </div>
-      </div>
+      </>
     );
   }
 
   // LOGGED-IN ADMIN DASHBOARD
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 py-10 sm:py-14 space-y-8">
+    <>
+      <SEO title="Author Portal | Rishitha Gorupati" description="Author administrative portal." noindex={true} />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 py-10 sm:py-14 space-y-8">
       {/* Banner Notification */}
       {bannerMessage && (
         <div className="fixed bottom-6 right-6 z-50 bg-[#221E1B] text-[#FDFBF7] px-6 py-3 rounded-sm shadow-xl flex items-center space-x-3 text-xs uppercase tracking-wider animate-fadeIn">
@@ -2403,5 +2412,6 @@ export const AdminPage: React.FC = () => {
         </div>
       )}
     </div>
+    </>
   );
 };
