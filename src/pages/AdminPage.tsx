@@ -24,6 +24,8 @@ import {
   CheckCircle2,
   Image as ImageIcon,
   Upload,
+  Archive,
+  RotateCcw,
 } from "lucide-react";
 import { useData } from "../context/DataContext";
 import type { Poem } from "../data/poems";
@@ -41,6 +43,7 @@ export const AdminPage: React.FC = () => {
     addPoem,
     updatePoem,
     deletePoem,
+    syncPublishedPoems,
     addBook,
     updateBook,
     deleteBook,
@@ -80,9 +83,17 @@ export const AdminPage: React.FC = () => {
     setTimeout(() => setBannerMessage(null), 4000);
   }, []);
 
-  // --- POEM MODAL STATE ---
+  // --- POEM MODAL & PUBLISHING STATE ---
   const [editingPoemId, setEditingPoemId] = useState<string | null>(null);
   const [poemModalOpen, setPoemModalOpen] = useState(false);
+  const [isSyncingPoems, setIsSyncingPoems] = useState(false);
+  const [poemPublishStatus, setPoemPublishStatus] = useState<
+    "idle" | "saving" | "publishing" | "published" | "failed"
+  >("idle");
+  const [poemPublishError, setPoemPublishError] = useState<string | null>(null);
+  const [poemFilterStatus, setPoemFilterStatus] = useState<
+    "all" | "published" | "draft" | "archived"
+  >("all");
   const [poemForm, setPoemForm] = useState({
     title: "",
     slug: "",
@@ -90,6 +101,7 @@ export const AdminPage: React.FC = () => {
     signature: "~Rishitha Gorupati",
     excerpt: "",
     featured: false,
+    status: "published" as "published" | "draft" | "archived",
   });
   const [poemSearch, setPoemSearch] = useState("");
 
@@ -185,6 +197,39 @@ export const AdminPage: React.FC = () => {
     }
   }, [showBanner, syncPublishedJournals]);
 
+  const syncPoemsFromGitHub = useCallback(async (silent = false) => {
+    setIsSyncingPoems(true);
+    try {
+      const response = await fetch("/api/poems?includeAll=true", {
+        method: "GET",
+        credentials: "include",
+      });
+      if (response.status === 401) {
+        setIsAuthenticated(false);
+        return;
+      }
+      const data = (await response.json()) as { poems?: Poem[]; error?: string };
+      if (!response.ok) {
+        if (!silent) {
+          showBanner(data.error || "Unable to refresh poems from GitHub.");
+        }
+        return;
+      }
+      if (Array.isArray(data.poems)) {
+        syncPublishedPoems(data.poems, false);
+        if (!silent) {
+          showBanner("Synced latest poems from GitHub.");
+        }
+      }
+    } catch {
+      if (!silent) {
+        showBanner("Unable to reach GitHub sync service for poems.");
+      }
+    } finally {
+      setIsSyncingPoems(false);
+    }
+  }, [showBanner, syncPublishedPoems]);
+
   // Verify server session on mount
   useEffect(() => {
     localStorage.removeItem("author_admin_auth");
@@ -206,7 +251,7 @@ export const AdminPage: React.FC = () => {
         setGithubConfigured(Boolean(data.githubConfigured));
         setIsAuthenticated(Boolean(data.authenticated));
         if (data.authenticated && data.githubConfigured) {
-          await syncFromGitHub(true);
+          await Promise.all([syncFromGitHub(true), syncPoemsFromGitHub(true)]);
         }
       } catch {
         // Ignore offline/network check error
@@ -219,7 +264,7 @@ export const AdminPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [syncFromGitHub]);
+  }, [syncFromGitHub, syncPoemsFromGitHub]);
 
   // Handle Server-Verified Login
   const handleLogin = async (e: React.FormEvent) => {
@@ -264,7 +309,7 @@ export const AdminPage: React.FC = () => {
       showBanner("Welcome back, Rishitha!");
 
       if (data.githubConfigured) {
-        await syncFromGitHub(true);
+        await Promise.all([syncFromGitHub(true), syncPoemsFromGitHub(true)]);
       }
     } catch {
       setAuthError("Unable to reach authentication service. Please try again.");
@@ -288,6 +333,8 @@ export const AdminPage: React.FC = () => {
   // --- POEM ACTIONS ---
   const openNewPoem = () => {
     setEditingPoemId(null);
+    setPoemPublishStatus("idle");
+    setPoemPublishError(null);
     setPoemForm({
       title: "",
       slug: "",
@@ -295,12 +342,15 @@ export const AdminPage: React.FC = () => {
       signature: "~Rishitha Gorupati",
       excerpt: "",
       featured: false,
+      status: "published",
     });
     setPoemModalOpen(true);
   };
 
   const openEditPoem = (poem: Poem) => {
     setEditingPoemId(poem.id);
+    setPoemPublishStatus("idle");
+    setPoemPublishError(null);
     setPoemForm({
       title: poem.title,
       slug: poem.slug,
@@ -308,12 +358,16 @@ export const AdminPage: React.FC = () => {
       signature: poem.signature,
       excerpt: poem.excerpt,
       featured: !!poem.featured,
+      status: poem.status || "published",
     });
     setPoemModalOpen(true);
   };
 
-  const savePoem = (e: React.FormEvent) => {
+  const savePoem = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPoemPublishError(null);
+    setPoemPublishStatus("saving");
+
     const slug =
       poemForm.slug.trim() ||
       poemForm.title
@@ -325,20 +379,181 @@ export const AdminPage: React.FC = () => {
       title: poemForm.title.trim(),
       slug,
       content: poemForm.content.trim(),
-      signature: poemForm.signature.trim(),
-      excerpt: poemForm.excerpt.trim() || poemForm.content.slice(0, 100) + "...",
+      signature: poemForm.signature.trim() || "~Rishitha Gorupati",
+      excerpt:
+        poemForm.excerpt.trim() ||
+        poemForm.content.replace(/[\r\n]+/g, " ").trim().slice(0, 110) + "...",
       featured: poemForm.featured,
+      status: poemForm.status || "published",
     };
 
-    if (editingPoemId) {
-      updatePoem(editingPoemId, poemData);
-      showBanner(`Poem "${poemForm.title}" updated successfully.`);
+    if (githubConfigured) {
+      setPoemPublishStatus("publishing");
+      try {
+        const response = await fetch("/api/poems", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            poem: poemData,
+            mode: editingPoemId ? "update" : "create",
+            targetId: editingPoemId || undefined,
+          }),
+        });
+
+        const data = (await response.json()) as {
+          success?: boolean;
+          poem?: Poem;
+          poems?: Poem[];
+          error?: string;
+          commitUrl?: string;
+        };
+
+        if (!response.ok || !data.success) {
+          setPoemPublishStatus("failed");
+          setPoemPublishError(data.error || "Failed to commit poem to GitHub.");
+          return;
+        }
+
+        setPoemPublishStatus("published");
+        if (Array.isArray(data.poems)) {
+          syncPublishedPoems(data.poems, true);
+        }
+        showBanner(
+          editingPoemId
+            ? `Poem "${poemForm.title}" updated and committed to GitHub!`
+            : `Poem "${poemForm.title}" published and committed to GitHub!`
+        );
+        setTimeout(() => {
+          setPoemModalOpen(false);
+          setPoemPublishStatus("idle");
+        }, 1000);
+      } catch (err) {
+        setPoemPublishStatus("failed");
+        setPoemPublishError(
+          err instanceof Error ? err.message : "Unable to reach poem publishing service."
+        );
+      }
     } else {
-      addPoem(poemData);
-      showBanner(`New poem "${poemForm.title}" published!`);
+      if (editingPoemId) {
+        updatePoem(editingPoemId, poemData);
+        showBanner(`Poem "${poemForm.title}" updated locally.`);
+      } else {
+        addPoem(poemData);
+        showBanner(`New poem "${poemForm.title}" saved locally.`);
+      }
+      setPoemModalOpen(false);
+      setPoemPublishStatus("idle");
+    }
+  };
+
+  const handleArchivePoem = async (poem: Poem) => {
+    if (
+      !window.confirm(
+        `Archive "${poem.title}"? It will be removed from public listings and the sitemap, but you can restore it anytime.`
+      )
+    ) {
+      return;
     }
 
-    setPoemModalOpen(false);
+    if (githubConfigured) {
+      try {
+        const response = await fetch("/api/poems", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ id: poem.id, permanent: false }),
+        });
+        const data = (await response.json()) as {
+          success?: boolean;
+          poems?: Poem[];
+          error?: string;
+        };
+        if (!response.ok || !data.success) {
+          showBanner(data.error || "Failed to archive poem on GitHub.");
+          return;
+        }
+        if (Array.isArray(data.poems)) {
+          syncPublishedPoems(data.poems, true);
+        }
+        showBanner(`Poem "${poem.title}" archived successfully.`);
+      } catch {
+        showBanner("Unable to reach poem service.");
+      }
+    } else {
+      updatePoem(poem.id, { status: "archived" });
+      showBanner(`Poem "${poem.title}" archived locally.`);
+    }
+  };
+
+  const handleRestorePoem = async (poem: Poem) => {
+    if (githubConfigured) {
+      try {
+        const response = await fetch("/api/poems", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ id: poem.id, status: "published" }),
+        });
+        const data = (await response.json()) as {
+          success?: boolean;
+          poems?: Poem[];
+          error?: string;
+        };
+        if (!response.ok || !data.success) {
+          showBanner(data.error || "Failed to restore poem on GitHub.");
+          return;
+        }
+        if (Array.isArray(data.poems)) {
+          syncPublishedPoems(data.poems, true);
+        }
+        showBanner(`Poem "${poem.title}" restored to published!`);
+      } catch {
+        showBanner("Unable to reach poem service.");
+      }
+    } else {
+      updatePoem(poem.id, { status: "published" });
+      showBanner(`Poem "${poem.title}" restored locally.`);
+    }
+  };
+
+  const handlePermanentDeletePoem = async (poem: Poem) => {
+    if (
+      !window.confirm(
+        `Permanently delete "${poem.title}" from GitHub? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+
+    if (githubConfigured) {
+      try {
+        const response = await fetch("/api/poems", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ id: poem.id, permanent: true }),
+        });
+        const data = (await response.json()) as {
+          success?: boolean;
+          poems?: Poem[];
+          error?: string;
+        };
+        if (!response.ok || !data.success) {
+          showBanner(data.error || "Failed to permanently delete poem.");
+          return;
+        }
+        if (Array.isArray(data.poems)) {
+          syncPublishedPoems(data.poems, true);
+        }
+        showBanner(`Poem "${poem.title}" permanently deleted.`);
+      } catch {
+        showBanner("Unable to reach poem service.");
+      }
+    } else {
+      deletePoem(poem.id);
+      showBanner(`Poem "${poem.title}" deleted locally.`);
+    }
   };
 
   // --- BOOK ACTIONS ---
@@ -789,12 +1004,17 @@ export const AdminPage: React.FC = () => {
     }
   };
 
-  // Filter poems for list
-  const filteredPoems = poems.filter(
-    (p) =>
+  // Filter poems for list with status & search support
+  const filteredPoems = poems.filter((p) => {
+    const matchesSearch =
       p.title.toLowerCase().includes(poemSearch.toLowerCase()) ||
-      p.content.toLowerCase().includes(poemSearch.toLowerCase())
-  );
+      p.content.toLowerCase().includes(poemSearch.toLowerCase());
+    if (!matchesSearch) return false;
+
+    const status = p.status || "published";
+    if (poemFilterStatus === "all") return true;
+    return status === poemFilterStatus;
+  });
 
   // LOGIN SCREEN
   if (isCheckingAuth) {
@@ -1043,8 +1263,8 @@ export const AdminPage: React.FC = () => {
             </div>
             <p className="font-serif text-sm text-[#5C564E] leading-relaxed">
               {githubConfigured
-                ? "New journals, edits, and deletions are committed directly to src/data/journals.json on GitHub and automatically deploy across all devices in ~1 minute. Poems, books, and profile edits save as browser previews unless backed up/committed."
-                : "Set GITHUB_TOKEN and ADMIN_PASSKEY in Vercel Environment Variables (or .env.local) to enable one-click permanent publishing for journals across all devices."}
+                ? "New poems, journals, edits, and deletions are committed directly to src/data/poems.json and src/data/journals.json on GitHub and automatically deploy across all devices in ~1 minute. All changes are version-controlled and preserved safely."
+                : "Set GITHUB_TOKEN and ADMIN_PASSKEY in Vercel Environment Variables (or .env.local) to enable one-click permanent publishing for poems and journals across all devices."}
             </p>
           </div>
         </div>
@@ -1053,8 +1273,9 @@ export const AdminPage: React.FC = () => {
       {/* TAB 2: POEMS MANAGER */}
       {activeTab === "poems" && (
         <div className="space-y-6 animate-fadeIn">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="relative w-full sm:w-80">
+          {/* Header Controls: Search, Status Filter & Actions */}
+          <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+            <div className="relative w-full md:w-72">
               <Search className="w-4 h-4 text-[#968D81] absolute left-3 top-3 pointer-events-none" />
               <input
                 type="text"
@@ -1065,73 +1286,172 @@ export const AdminPage: React.FC = () => {
               />
             </div>
 
-            <button
-              onClick={openNewPoem}
-              className="w-full sm:w-auto inline-flex items-center justify-center px-5 py-2.5 bg-[#221E1B] text-[#FDFBF7] text-xs uppercase tracking-wider font-medium rounded-sm hover:bg-[#856E4E] transition-colors"
-            >
-              <Plus className="w-4 h-4 mr-1.5" />
-              <span>Add New Poem</span>
-            </button>
+            {/* Status Filter Pills */}
+            <div className="flex items-center space-x-1.5 overflow-x-auto pb-1 md:pb-0 text-xs font-mono">
+              {[
+                { id: "all", label: `All (${poems.length})` },
+                {
+                  id: "published",
+                  label: `Published (${poems.filter((p) => p.status === "published" || (!p.status && p.status !== "draft" && p.status !== "archived")).length})`,
+                },
+                {
+                  id: "draft",
+                  label: `Drafts (${poems.filter((p) => p.status === "draft").length})`,
+                },
+                {
+                  id: "archived",
+                  label: `Archived (${poems.filter((p) => p.status === "archived").length})`,
+                },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() =>
+                    setPoemFilterStatus(
+                      tab.id as "all" | "published" | "draft" | "archived"
+                    )
+                  }
+                  className={`px-3 py-1.5 rounded-sm transition-colors uppercase tracking-wider text-[11px] whitespace-nowrap ${
+                    poemFilterStatus === tab.id
+                      ? "bg-[#221E1B] text-[#FDFBF7] font-medium"
+                      : "bg-[#F7F3EB] text-[#736B61] hover:bg-[#EFE9DD] hover:text-[#221E1B]"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center space-x-2 shrink-0">
+              {githubConfigured && (
+                <button
+                  onClick={() => syncPoemsFromGitHub(false)}
+                  disabled={isSyncingPoems}
+                  className="inline-flex items-center justify-center px-4 py-2.5 bg-white border border-[#D5C7B2] text-[#4B453E] text-xs uppercase tracking-wider font-medium rounded-sm hover:border-[#856E4E] hover:text-[#221E1B] transition-colors disabled:opacity-60"
+                  title="Fetch latest poems from GitHub"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 mr-1.5 ${isSyncingPoems ? "animate-spin" : ""}`}
+                  />
+                  <span>Sync GitHub</span>
+                </button>
+              )}
+
+              <button
+                onClick={openNewPoem}
+                className="inline-flex items-center justify-center px-5 py-2.5 bg-[#221E1B] text-[#FDFBF7] text-xs uppercase tracking-wider font-medium rounded-sm hover:bg-[#856E4E] transition-colors"
+              >
+                <Plus className="w-4 h-4 mr-1.5" />
+                <span>Add New Poem</span>
+              </button>
+            </div>
           </div>
 
           {/* Poems Table / List */}
           <div className="bg-[#FDFBF7] border border-[#EAE3D6] rounded-sm overflow-hidden shadow-xs">
-            <div className="divide-y divide-[#EFE9DD]">
-              {filteredPoems.map((poem, index) => (
-                <div
-                  key={poem.id}
-                  className="p-5 flex flex-col sm:flex-row sm:items-center justify-between hover:bg-[#F7F3EB]/40 transition-colors gap-4"
-                >
-                  <div className="space-y-1 max-w-xl">
-                    <div className="flex items-center space-x-2">
-                      <span className="text-xs font-mono text-[#968D81]">#{index + 1}</span>
-                      <h4 className="font-serif text-lg font-medium text-[#221E1B]">
-                        {poem.title}
-                      </h4>
-                      {poem.featured && (
-                        <span className="text-[10px] uppercase font-mono tracking-wider bg-[#F4EFE6] text-[#856E4E] px-2 py-0.5 rounded border border-[#E5DDCF]">
-                          Featured
-                        </span>
-                      )}
-                    </div>
-                    <p className="font-serif italic text-xs text-[#736B61] line-clamp-1">
-                      {poem.excerpt || poem.content.slice(0, 90) + "..."}
-                    </p>
-                  </div>
+            {filteredPoems.length === 0 ? (
+              <div className="p-12 text-center text-xs text-[#736B61] space-y-2">
+                <Feather className="w-6 h-6 text-[#968D81] mx-auto opacity-60" />
+                <p>No poems match this filter or search query.</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-[#EFE9DD]">
+                {filteredPoems.map((poem, index) => {
+                  const status = poem.status || "published";
+                  const isArchived = status === "archived";
+                  const isDraft = status === "draft";
 
-                  <div className="flex items-center space-x-3 self-end sm:self-center">
-                    <Link
-                      to={`/poetry/${poem.slug}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="p-2 text-[#736B61] hover:text-[#221E1B] transition-colors"
-                      title="View live poem"
+                  return (
+                    <div
+                      key={poem.id}
+                      className="p-5 flex flex-col sm:flex-row sm:items-center justify-between hover:bg-[#F7F3EB]/40 transition-colors gap-4"
                     >
-                      <ExternalLink className="w-4 h-4" />
-                    </Link>
-                    <button
-                      onClick={() => openEditPoem(poem)}
-                      className="p-2 text-[#856E4E] hover:text-[#221E1B] transition-colors"
-                      title="Edit poem"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => {
-                        if (window.confirm(`Delete "${poem.title}"?`)) {
-                          deletePoem(poem.id);
-                          showBanner(`Poem "${poem.title}" deleted.`);
-                        }
-                      }}
-                      className="p-2 text-[#C53030] hover:text-red-700 transition-colors"
-                      title="Delete poem"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+                      <div className="space-y-1 max-w-xl">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-mono text-[#968D81]">#{index + 1}</span>
+                          <h4 className="font-serif text-lg font-medium text-[#221E1B]">
+                            {poem.title}
+                          </h4>
+
+                          {/* Status Badge */}
+                          {isArchived ? (
+                            <span className="text-[10px] uppercase font-mono tracking-wider bg-zinc-200 text-zinc-700 px-2 py-0.5 rounded border border-zinc-300">
+                              Archived
+                            </span>
+                          ) : isDraft ? (
+                            <span className="text-[10px] uppercase font-mono tracking-wider bg-amber-100 text-amber-800 px-2 py-0.5 rounded border border-amber-200">
+                              Draft
+                            </span>
+                          ) : (
+                            <span className="text-[10px] uppercase font-mono tracking-wider bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded border border-emerald-200">
+                              Published
+                            </span>
+                          )}
+
+                          {poem.featured && (
+                            <span className="text-[10px] uppercase font-mono tracking-wider bg-[#F4EFE6] text-[#856E4E] px-2 py-0.5 rounded border border-[#E5DDCF]">
+                              Featured
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="font-serif italic text-xs text-[#736B61] line-clamp-1">
+                          {poem.excerpt || poem.content.slice(0, 90) + "..."}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center space-x-2 self-end sm:self-center">
+                        {!isArchived && !isDraft && (
+                          <Link
+                            to={`/poetry/${poem.slug}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-2 text-[#736B61] hover:text-[#221E1B] transition-colors"
+                            title="View live poem"
+                          >
+                            <ExternalLink className="w-4 h-4" />
+                          </Link>
+                        )}
+
+                        <button
+                          onClick={() => openEditPoem(poem)}
+                          className="p-2 text-[#856E4E] hover:text-[#221E1B] transition-colors"
+                          title="Edit poem"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+
+                        {!isArchived ? (
+                          <button
+                            onClick={() => handleArchivePoem(poem)}
+                            className="p-2 text-[#736B61] hover:text-amber-800 transition-colors"
+                            title="Archive poem (removes from public & sitemap, can restore anytime)"
+                          >
+                            <Archive className="w-4 h-4" />
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              onClick={() => handleRestorePoem(poem)}
+                              className="p-2 text-emerald-700 hover:text-emerald-900 transition-colors"
+                              title="Restore poem to published"
+                            >
+                              <RotateCcw className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handlePermanentDeletePoem(poem)}
+                              className="p-2 text-[#C53030] hover:text-red-700 transition-colors"
+                              title="Delete permanently from GitHub"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1573,6 +1893,32 @@ export const AdminPage: React.FC = () => {
               </button>
             </div>
 
+            {/* Publishing State Notifications */}
+            {poemPublishStatus === "publishing" && (
+              <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-sm flex items-center space-x-2 text-xs text-amber-800">
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span>
+                  Publishing poem and committing changes to GitHub repository...
+                </span>
+              </div>
+            )}
+
+            {poemPublishStatus === "published" && (
+              <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-sm flex items-center space-x-2 text-xs text-emerald-800">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>
+                  Poem committed to GitHub! Vercel auto-deployment will update the site across all devices.
+                </span>
+              </div>
+            )}
+
+            {poemPublishStatus === "failed" && poemPublishError && (
+              <div className="p-3.5 bg-red-50 border border-red-200 rounded-sm flex items-center space-x-2 text-xs text-red-800">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{poemPublishError}</span>
+              </div>
+            )}
+
             <form onSubmit={savePoem} className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -1616,7 +1962,7 @@ export const AdminPage: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs uppercase tracking-wider font-mono text-[#4B453E] mb-1">
                     Author Signature
@@ -1629,6 +1975,26 @@ export const AdminPage: React.FC = () => {
                   />
                 </div>
 
+                <div>
+                  <label className="block text-xs uppercase tracking-wider font-mono text-[#4B453E] mb-1">
+                    Publication Status
+                  </label>
+                  <select
+                    value={poemForm.status}
+                    onChange={(e) =>
+                      setPoemForm({
+                        ...poemForm,
+                        status: e.target.value as "published" | "draft" | "archived",
+                      })
+                    }
+                    className="w-full px-3 py-2.5 bg-[#FBF9F5] border border-[#E0D8CB] rounded-sm text-xs font-mono"
+                  >
+                    <option value="published">Published (Public &amp; Sitemap)</option>
+                    <option value="draft">Draft (Hidden from public)</option>
+                    <option value="archived">Archived (Unpublished)</option>
+                  </select>
+                </div>
+
                 <div className="flex items-center pt-6 space-x-2">
                   <input
                     type="checkbox"
@@ -1637,7 +2003,10 @@ export const AdminPage: React.FC = () => {
                     onChange={(e) => setPoemForm({ ...poemForm, featured: e.target.checked })}
                     className="w-4 h-4 text-[#856E4E] focus:ring-[#856E4E] border-[#E0D8CB] rounded"
                   />
-                  <label htmlFor="featured-checkbox" className="text-xs uppercase tracking-wider font-mono text-[#221E1B] cursor-pointer">
+                  <label
+                    htmlFor="featured-checkbox"
+                    className="text-xs uppercase tracking-wider font-mono text-[#221E1B] cursor-pointer"
+                  >
                     Feature on Homepage
                   </label>
                 </div>
@@ -1647,15 +2016,24 @@ export const AdminPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setPoemModalOpen(false)}
-                  className="px-5 py-2.5 border border-[#E0D8CB] text-xs uppercase tracking-wider font-medium text-[#736B61] hover:bg-[#F7F3EB] rounded-sm"
+                  disabled={poemPublishStatus === "publishing"}
+                  className="px-5 py-2.5 border border-[#E0D8CB] text-xs uppercase tracking-wider font-medium text-[#736B61] hover:bg-[#F7F3EB] rounded-sm disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-[#221E1B] text-[#FDFBF7] text-xs uppercase tracking-wider font-medium rounded-sm hover:bg-[#856E4E] transition-colors"
+                  disabled={poemPublishStatus === "publishing"}
+                  className="px-6 py-2.5 bg-[#221E1B] text-[#FDFBF7] text-xs uppercase tracking-wider font-medium rounded-sm hover:bg-[#856E4E] transition-colors disabled:opacity-50 flex items-center space-x-2"
                 >
-                  {editingPoemId ? "Save Changes" : "Publish Poem"}
+                  {poemPublishStatus === "publishing" ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Publishing to GitHub...</span>
+                    </>
+                  ) : (
+                    <span>{editingPoemId ? "Save Changes" : "Publish Poem"}</span>
+                  )}
                 </button>
               </div>
             </form>

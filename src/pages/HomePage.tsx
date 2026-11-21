@@ -16,7 +16,13 @@ export const HomePage: React.FC = () => {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const featuredMusing = musings[0];
 
-  const featuredPoems = poems.filter((p) => p.featured).slice(0, 4);
+  const featuredPoems = poems
+    .filter(
+      (p) =>
+        p.featured &&
+        (p.status === "published" || (!p.status && p.status !== "draft" && p.status !== "archived"))
+    )
+    .slice(0, 4);
   const featuredArtworks = artworks.slice(0, 3);
   const featuredBook = books[0] || {
     id: "that-day-is-inevitable",

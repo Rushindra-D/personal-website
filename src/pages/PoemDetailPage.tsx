@@ -10,11 +10,14 @@ export const PoemDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const [scrollProgress, setScrollProgress] = useState(0);
 
-  const currentIndex = poems.findIndex((p) => p.slug === slug || p.id === slug);
-  const currentPoem = poems[currentIndex];
+  const publishedPoems = poems.filter(
+    (p) => p.status === "published" || (!p.status && p.status !== "draft" && p.status !== "archived")
+  );
+  const currentIndex = publishedPoems.findIndex((p) => p.slug === slug || p.id === slug);
+  const currentPoem = publishedPoems[currentIndex];
 
-  const prevPoem = currentIndex > 0 ? poems[currentIndex - 1] : poems[poems.length - 1];
-  const nextPoem = currentIndex < poems.length - 1 ? poems[currentIndex + 1] : poems[0];
+  const prevPoem = currentIndex > 0 ? publishedPoems[currentIndex - 1] : publishedPoems[publishedPoems.length - 1];
+  const nextPoem = currentIndex < publishedPoems.length - 1 ? publishedPoems[currentIndex + 1] : publishedPoems[0];
 
   // Reading progress tracking
   useEffect(() => {
@@ -98,7 +101,7 @@ export const PoemDetailPage: React.FC = () => {
             Back to Poetry
           </Link>
           <span className="text-[11px] font-mono uppercase tracking-widest text-[#968D81]">
-            Poem {currentIndex + 1} of {poems.length}
+            Poem {currentIndex + 1} of {publishedPoems.length}
           </span>
         </div>
 

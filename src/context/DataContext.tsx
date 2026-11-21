@@ -1,5 +1,5 @@
 /* oxlint-disable react/only-export-components */
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { poems as initialPoems, type Poem } from "../data/poems";
 import { books as initialBooks, type Book } from "../data/books";
 import {
@@ -18,6 +18,7 @@ interface DataContextType {
   addPoem: (poem: Omit<Poem, "id">) => void;
   updatePoem: (id: string, poem: Partial<Poem>) => void;
   deletePoem: (id: string) => void;
+  syncPublishedPoems: (remotePoems: Poem[], markPending?: boolean) => void;
   // Books
   addBook: (book: Omit<Book, "id">) => void;
   updateBook: (id: string, book: Partial<Book>) => void;
@@ -58,7 +59,9 @@ interface StoredPayload {
   authorData?: AuthorProfile;
   overrides?: Partial<StoredOverrides>;
   pendingPublishedMusings?: JournalEntry[];
+  pendingPublishedPoems?: Poem[];
   pendingSyncedAt?: number;
+  pendingPoemSyncedAt?: number;
 }
 
 const DEFAULT_OVERRIDES: StoredOverrides = {
@@ -85,9 +88,10 @@ const readSavedPayload = (): StoredPayload | null => {
 
 const hasLocalModifications = (
   overrides: StoredOverrides,
-  pendingPublishedMusings: JournalEntry[] | null
+  pendingPublishedMusings: JournalEntry[] | null,
+  pendingPublishedPoems: Poem[] | null = null
 ): boolean => {
-  if (pendingPublishedMusings !== null) return true;
+  if (pendingPublishedMusings !== null || pendingPublishedPoems !== null) return true;
   if (overrides.editedAuthor) return true;
   return (
     overrides.localDraftPoems.length > 0 ||
@@ -170,15 +174,39 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return null;
   });
 
-  const [poems, setPoems] = useState<Poem[]>(() =>
-    mergeWithStaticData(
-      initialPoems,
+  const [pendingPoemSync, setPendingPoemSync] = useState<{
+    poems: Poem[];
+    syncedAt: number;
+  } | null>(() => {
+    if (
+      Array.isArray(initialCache?.pendingPublishedPoems) &&
+      typeof initialCache?.pendingPoemSyncedAt === "number" &&
+      Date.now() - initialCache.pendingPoemSyncedAt < PENDING_SYNC_TTL_MS
+    ) {
+      return {
+        poems: initialCache.pendingPublishedPoems,
+        syncedAt: initialCache.pendingPoemSyncedAt,
+      };
+    }
+    return null;
+  });
+
+  const [poems, setPoems] = useState<Poem[]>(() => {
+    const basePoems =
+      Array.isArray(initialCache?.pendingPublishedPoems) &&
+      typeof initialCache?.pendingPoemSyncedAt === "number" &&
+      Date.now() - initialCache.pendingPoemSyncedAt < PENDING_SYNC_TTL_MS
+        ? initialCache.pendingPublishedPoems
+        : initialPoems;
+
+    return mergeWithStaticData(
+      basePoems,
       initialCache?.poems,
       initialCache?.overrides?.localDraftPoems,
       initialCache?.overrides?.editedPoems,
       initialCache?.overrides?.deletedPoems
-    )
-  );
+    );
+  });
 
   const [books, setBooks] = useState<Book[]>(() =>
     mergeWithStaticData(
@@ -216,8 +244,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Sync only local drafts/overrides or short-lived pending GitHub sync to localStorage
   useEffect(() => {
     try {
-      const pendingList = pendingSync ? pendingSync.journals : null;
-      if (!hasLocalModifications(overrides, pendingList)) {
+      const pendingJournalList = pendingSync ? pendingSync.journals : null;
+      const pendingPoemList = pendingPoemSync ? pendingPoemSync.poems : null;
+      if (!hasLocalModifications(overrides, pendingJournalList, pendingPoemList)) {
         localStorage.removeItem(STORAGE_KEY);
         return;
       }
@@ -234,11 +263,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         payload.pendingPublishedMusings = pendingSync.journals;
         payload.pendingSyncedAt = pendingSync.syncedAt;
       }
+      if (pendingPoemSync) {
+        payload.pendingPublishedPoems = pendingPoemSync.poems;
+        payload.pendingPoemSyncedAt = pendingPoemSync.syncedAt;
+      }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // storage limit or private mode fallback
     }
-  }, [poems, books, musings, authorData, overrides, pendingSync]);
+  }, [poems, books, musings, authorData, overrides, pendingSync, pendingPoemSync]);
 
   const markOverride = (key: Exclude<keyof StoredOverrides, "editedAuthor">, id: string) => {
     setOverrides((prev) =>
@@ -347,6 +380,53 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const syncPublishedPoems = useCallback(
+    (remotePoems: Poem[], markPending = false) => {
+      const remoteIds = new Set(remotePoems.map((p) => p.id));
+      const localDraftSet = new Set(overrides.localDraftPoems);
+
+      setPoems((prev) => {
+        const remainingLocalDrafts = prev.filter(
+          (p) => localDraftSet.has(p.id) && !remoteIds.has(p.id)
+        );
+        return [...remainingLocalDrafts, ...remotePoems];
+      });
+
+      setOverrides((prev) => ({
+        ...prev,
+        localDraftPoems: prev.localDraftPoems.filter((id) => !remoteIds.has(id)),
+        editedPoems: [],
+        deletedPoems: [],
+      }));
+
+      if (markPending) {
+        setPendingPoemSync({ poems: remotePoems, syncedAt: Date.now() });
+      }
+    },
+    [overrides.localDraftPoems]
+  );
+
+  // Automatically fetch latest centrally published poems for visitors and authors
+  useEffect(() => {
+    let cancelled = false;
+    const fetchLatestPoems = async () => {
+      try {
+        const response = await fetch("/api/poems");
+        if (!response.ok) return;
+        const data = (await response.json()) as { poems?: Poem[] };
+        if (!cancelled && Array.isArray(data.poems) && data.poems.length > 0) {
+          syncPublishedPoems(data.poems, false);
+        }
+      } catch {
+        // Network offline or static fallback
+      }
+    };
+    fetchLatestPoems();
+    return () => {
+      cancelled = true;
+    };
+  }, [syncPublishedPoems]);
+
   // Author Operations
   const updateAuthor = (data: Partial<AuthorProfile>) => {
     setOverrides((prev) => ({ ...prev, editedAuthor: true }));
@@ -443,6 +523,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         addPoem,
         updatePoem,
         deletePoem,
+        syncPublishedPoems,
         addBook,
         updateBook,
         deleteBook,

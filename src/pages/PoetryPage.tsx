@@ -8,18 +8,24 @@ export const PoetryPage: React.FC = () => {
   const { poems } = useData();
   const [searchQuery, setSearchQuery] = useState("");
 
+  const publishedPoems = useMemo(() => {
+    return poems.filter(
+      (p) => p.status === "published" || (!p.status && p.status !== "draft" && p.status !== "archived")
+    );
+  }, [poems]);
+
   const filteredPoems = useMemo(() => {
     if (!searchQuery.trim()) {
-      return poems;
+      return publishedPoems;
     }
     const query = searchQuery.toLowerCase().trim();
-    return poems.filter(
+    return publishedPoems.filter(
       (p) =>
         p.title.toLowerCase().includes(query) ||
         p.content.toLowerCase().includes(query) ||
         p.signature.toLowerCase().includes(query)
     );
-  }, [searchQuery, poems]);
+  }, [searchQuery, publishedPoems]);
 
   return (
     <>

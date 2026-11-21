@@ -17,6 +17,13 @@ interface PublishedJournalRecord {
   status?: unknown;
 }
 
+interface PublishedPoemRecord {
+  slug?: unknown;
+  id?: unknown;
+  status?: unknown;
+  published?: unknown;
+}
+
 const CANONICAL_BASE_URL = 'https://www.rishithagorupati.com';
 
 const STATIC_PUBLIC_ROUTES: SitemapUrlEntry[] = [
@@ -59,6 +66,32 @@ function readPublishedJournalSlugs(): string[] {
       if (!item || typeof item !== 'object') continue;
       const entry = item as PublishedJournalRecord;
       if (entry.published === false || entry.status === 'draft') continue;
+      const slug =
+        typeof entry.slug === 'string' && entry.slug.trim()
+          ? entry.slug.trim()
+          : typeof entry.id === 'string' && entry.id.trim()
+          ? entry.id.trim()
+          : '';
+      if (slug) slugs.push(slug);
+    }
+    return slugs;
+  } catch {
+    return [];
+  }
+}
+
+function readPublishedPoemSlugs(): string[] {
+  try {
+    const filePath = path.join(process.cwd(), 'src', 'data', 'poems.json');
+    const raw = readFileSync(filePath, 'utf8');
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+
+    const slugs: string[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const entry = item as PublishedPoemRecord;
+      if (entry.status === 'draft' || entry.status === 'archived' || entry.published === false) continue;
       const slug =
         typeof entry.slug === 'string' && entry.slug.trim()
           ? entry.slug.trim()
@@ -120,14 +153,25 @@ export default function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  for (const poem of poems) {
-    if (poem.slug) {
-      addEntry({
-        path: `/poetry/${encodeURIComponent(poem.slug)}`,
-        changefreq: 'monthly',
-        priority: '0.7',
-      });
-    }
+  const publishedPoemSlugs = readPublishedPoemSlugs();
+  const poemSlugsToInclude =
+    publishedPoemSlugs.length > 0
+      ? publishedPoemSlugs
+      : poems
+          .filter(
+            (p) =>
+              p.status === 'published' ||
+              (!p.status && p.status !== 'draft' && p.status !== 'archived')
+          )
+          .map((p) => p.slug)
+          .filter(Boolean);
+
+  for (const slug of poemSlugsToInclude) {
+    addEntry({
+      path: `/poetry/${encodeURIComponent(slug)}`,
+      changefreq: 'monthly',
+      priority: '0.7',
+    });
   }
 
   const body =
