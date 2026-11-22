@@ -31,12 +31,45 @@ export const MusingsPage: React.FC = () => {
       (featuredExcerpt && featuredExcerpt !== featuredMusing.subtitle ? featuredExcerpt : "") ||
       featuredExcerpt;
 
+  const CANONICAL_DOMAIN = "https://www.rishithagorupati.com";
+
+  const collectionJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: "Musings & Psychological Reflections | Rishitha Gorupati",
+    description:
+      "Contemplative essays and psychological inquiries by author Rishitha Gorupati exploring mindfulness, stillness, speech, and original Zentangle practice.",
+    url: `${CANONICAL_DOMAIN}/musings`,
+    author: {
+      "@type": "Person",
+      name: "Rishitha Gorupati",
+      url: `${CANONICAL_DOMAIN}/`,
+    },
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: musings.length,
+      itemListElement: musings.map((m, idx) => ({
+        "@type": "ListItem",
+        position: idx + 1,
+        name: m.title,
+        url: `${CANONICAL_DOMAIN}/musings/${m.slug}`,
+      })),
+    },
+  };
+
+  const breadcrumbsList = [
+    { name: "Home", path: "/" },
+    { name: "Musings", path: "/musings" },
+  ];
+
   return (
     <>
       <SEO
         title="Musings & Psychological Reflections | Rishitha Gorupati"
         description="Contemplative essays and psychological inquiries by author Rishitha Gorupati exploring mindfulness, stillness, speech, and original Zentangle practice."
         canonicalPath="/musings"
+        jsonLd={collectionJsonLd}
+        breadcrumbs={breadcrumbsList}
       />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-12 py-12 sm:py-16 space-y-16 sm:space-y-20">
       {/* Editorial Header */}
@@ -52,12 +85,12 @@ export const MusingsPage: React.FC = () => {
           &ldquo;A collection of thoughts and ideas that offer new perspectives and something to learn.&rdquo;
         </p>
         <p className="text-xs text-[#736B61] max-w-xl mx-auto leading-relaxed">
-          Explore journals and writings that look at different subjects, ideas, and experiences from a fresh perspective.
+          Contemplative journals and psychological reflections by author Rishitha Gorupati exploring mindfulness, human connection, stillness, and original Zentangle artistic expression.
         </p>
       </div>
 
       {/* Featured Journal Hero Presentation */}
-      <section className="bg-[#FDFBF7] border border-[#EAE3D6] rounded-sm p-6 sm:p-10 lg:p-14 shadow-sm hover:border-[#D5C7B2] transition-all">
+      <article className="bg-[#FDFBF7] border border-[#EAE3D6] rounded-sm p-6 sm:p-10 lg:p-14 shadow-sm hover:border-[#D5C7B2] transition-all">
         <div className="space-y-6">
           <div className="flex flex-wrap items-center gap-3 text-xs">
             <span className="px-2.5 py-1 bg-[#F4EFE6] text-[#856E4E] uppercase tracking-wider font-mono font-medium rounded-xs border border-[#E5DDCF]">
@@ -96,6 +129,7 @@ export const MusingsPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-4 pt-2">
             <Link
               to={`/musings/${featuredMusing.slug}`}
+              aria-label={`Read full journal: ${featuredMusing.title}`}
               className="inline-flex items-center px-6 py-3 bg-[#221E1B] text-[#FDFBF7] text-xs uppercase tracking-[0.16em] font-medium rounded-sm hover:bg-[#856E4E] transition-colors shadow-sm"
             >
               <BookOpen className="w-4 h-4 mr-2" />
@@ -107,6 +141,7 @@ export const MusingsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setLightboxIndex(0)}
+                aria-label={`View ${artworks.length} Zentangle sketches in sketchbook`}
                 className="inline-flex items-center px-5 py-3 border border-[#D5C7B2] bg-white text-[#4B453E] text-xs uppercase tracking-[0.14em] font-medium rounded-sm hover:border-[#856E4E] hover:text-[#221E1B] transition-colors"
               >
                 <Eye className="w-3.5 h-3.5 mr-2 text-[#856E4E]" />
@@ -115,7 +150,7 @@ export const MusingsPage: React.FC = () => {
             )}
           </div>
         </div>
-      </section>
+      </article>
 
       {/* Additional Musings / Journals */}
       {musings.length > 1 && (
@@ -128,7 +163,7 @@ export const MusingsPage: React.FC = () => {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {musings.slice(1).map((m) => (
-              <div key={m.id} className="p-6 bg-[#FDFBF7] border border-[#EAE3D6] rounded-sm space-y-3 hover:border-[#856E4E] transition-all">
+              <article key={m.id} className="p-6 bg-[#FDFBF7] border border-[#EAE3D6] rounded-sm space-y-3 hover:border-[#856E4E] transition-all">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-[#856E4E] font-mono">
                   <span>{m.category}</span>
                   <span>•</span>
@@ -140,10 +175,14 @@ export const MusingsPage: React.FC = () => {
                   <h3 className="font-serif text-xl font-medium text-[#221E1B] hover:text-[#856E4E] transition-colors">{m.title}</h3>
                 </Link>
                 <p className="font-serif italic text-sm text-[#736B61] line-clamp-2">{m.subtitle || m.excerpt}</p>
-                <Link to={`/musings/${m.slug}`} className="inline-flex items-center text-xs uppercase tracking-wider text-[#856E4E] font-medium pt-2">
+                <Link
+                  to={`/musings/${m.slug}`}
+                  aria-label={`Read journal: ${m.title}`}
+                  className="inline-flex items-center text-xs uppercase tracking-wider text-[#856E4E] font-medium pt-2"
+                >
                   Read Journal <ArrowRight className="w-3.5 h-3.5 ml-1" />
                 </Link>
-              </div>
+              </article>
             ))}
           </div>
         </section>
@@ -190,9 +229,9 @@ export const MusingsPage: React.FC = () => {
         <div className="w-10 h-10 rounded-full bg-[#FDFBF7] border border-[#E5DDCF] flex items-center justify-center text-[#856E4E] mx-auto">
           <Sparkles className="w-4 h-4" />
         </div>
-        <h3 className="font-serif text-xl sm:text-2xl text-[#221E1B] font-medium">
+        <h2 className="font-serif text-xl sm:text-2xl text-[#221E1B] font-medium">
           Contemplations &amp; Future Inquiries
-        </h3>
+        </h2>
         <p className="font-serif text-sm text-[#5C564E] leading-relaxed">
           A collection of journals exploring different ideas, subjects, and experiences. Each piece offers a perspective shaped by curiosity, observation, and reflection. These writings invite you to pause, think differently, and discover something new along the way.
         </p>

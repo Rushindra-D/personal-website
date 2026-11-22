@@ -131,14 +131,39 @@ async function runPrerender() {
         'Contemplative essays and psychological inquiries by author Rishitha Gorupati exploring mindfulness, stillness, speech, and original Zentangle practice.',
       canonicalUrl: `${CANONICAL_DOMAIN}/musings`,
       type: 'website',
-      jsonLd: {
-        '@context': 'https://schema.org',
-        '@type': 'BreadcrumbList',
-        itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'Home', item: `${CANONICAL_DOMAIN}/` },
-          { '@type': 'ListItem', position: 2, name: 'Musings', item: `${CANONICAL_DOMAIN}/musings` },
-        ],
-      },
+      jsonLd: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: 'Musings & Psychological Reflections | Rishitha Gorupati',
+          description:
+            'Contemplative essays and psychological inquiries by author Rishitha Gorupati exploring mindfulness, stillness, speech, and original Zentangle practice.',
+          url: `${CANONICAL_DOMAIN}/musings`,
+          author: {
+            '@type': 'Person',
+            name: 'Rishitha Gorupati',
+            url: `${CANONICAL_DOMAIN}/`,
+          },
+          mainEntity: {
+            '@type': 'ItemList',
+            numberOfItems: allMusings.length,
+            itemListElement: allMusings.map((m, idx) => ({
+              '@type': 'ListItem',
+              position: idx + 1,
+              name: m.title,
+              url: `${CANONICAL_DOMAIN}/musings/${m.slug}`,
+            })),
+          },
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${CANONICAL_DOMAIN}/` },
+            { '@type': 'ListItem', position: 2, name: 'Musings', item: `${CANONICAL_DOMAIN}/musings` },
+          ],
+        },
+      ],
     },
     {
       path: '/books',
