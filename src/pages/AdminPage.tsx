@@ -26,6 +26,8 @@ import {
   Upload,
   Archive,
   RotateCcw,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useData } from "../context/DataContext";
 import { SEO } from "../components/SEO";
@@ -63,6 +65,7 @@ export const AdminPage: React.FC = () => {
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [passwordInput, setPasswordInput] = useState("");
+  const [showPasskey, setShowPasskey] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [githubConfigured, setGithubConfigured] = useState(false);
   const [isSyncingGitHub, setIsSyncingGitHub] = useState(false);
@@ -1081,15 +1084,27 @@ export const AdminPage: React.FC = () => {
                 <label className="block text-xs uppercase tracking-widest font-mono text-[#4B453E] mb-1">
                   Passkey
                 </label>
-                <input
-                  type="password"
-                  required
-                  disabled={isLoggingIn}
-                  value={passwordInput}
-                  onChange={(e) => setPasswordInput(e.target.value)}
-                  placeholder="Enter author passkey..."
-                  className="w-full px-4 py-3 bg-[#FBF9F5] border border-[#E0D8CB] rounded-sm text-sm text-[#221E1B] focus:outline-none focus:border-[#856E4E] focus:ring-1 focus:ring-[#856E4E] transition-all disabled:opacity-60"
-                />
+                <div className="relative">
+                  <input
+                    type={showPasskey ? "text" : "password"}
+                    name="author-passkey"
+                    autoComplete="off"
+                    required
+                    disabled={isLoggingIn}
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    placeholder="Enter author passkey..."
+                    className="w-full pl-4 pr-11 py-3 bg-[#FBF9F5] border border-[#E0D8CB] rounded-sm text-sm text-[#221E1B] focus:outline-none focus:border-[#856E4E] focus:ring-1 focus:ring-[#856E4E] transition-all disabled:opacity-60"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasskey((prev) => !prev)}
+                    aria-label={showPasskey ? "Hide passkey" : "Show passkey"}
+                    className="absolute inset-y-0 right-0 px-3 flex items-center text-[#736B61] hover:text-[#221E1B] transition-colors"
+                  >
+                    {showPasskey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               {authError && (
