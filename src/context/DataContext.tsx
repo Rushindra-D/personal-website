@@ -1,5 +1,5 @@
 /* oxlint-disable react/only-export-components */
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { poems as initialPoems, type Poem } from "../data/poems";
 import { books as initialBooks, type Book } from "../data/books";
 import {
@@ -156,6 +156,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ...DEFAULT_OVERRIDES,
     ...(initialCache?.overrides || {}),
   }));
+  const overridesRef = useRef(overrides);
+  useEffect(() => {
+    overridesRef.current = overrides;
+  }, [overrides]);
 
   const [pendingSync, setPendingSync] = useState<{
     journals: JournalEntry[];
@@ -354,36 +358,49 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setMusings((prev) => prev.filter((m) => m.id !== id));
   };
 
-  const syncPublishedJournals = (remoteJournals: JournalEntry[], markPending = false) => {
-    const remoteIds = new Set(remoteJournals.map((j) => j.id));
-    const builtInIds = new Set(BUILT_IN_MUSINGS.map((j) => j.id));
-    const localDraftSet = new Set(overrides.localDraftMusings);
+  const syncPublishedJournals = useCallback(
+    (remoteJournals: JournalEntry[], markPending = false) => {
+      const remoteIds = new Set(remoteJournals.map((j) => j.id));
+      const builtInIds = new Set(BUILT_IN_MUSINGS.map((j) => j.id));
+      const localDraftSet = new Set(overridesRef.current.localDraftMusings);
 
-    setMusings((prev) => {
-      const remainingLocalDrafts = prev.filter(
-        (m) => localDraftSet.has(m.id) && !remoteIds.has(m.id) && !builtInIds.has(m.id)
-      );
-      return [...remainingLocalDrafts, ...remoteJournals, ...BUILT_IN_MUSINGS];
-    });
+      setMusings((prev) => {
+        const remainingLocalDrafts = prev.filter(
+          (m) => localDraftSet.has(m.id) && !remoteIds.has(m.id) && !builtInIds.has(m.id)
+        );
+        return [...remainingLocalDrafts, ...remoteJournals, ...BUILT_IN_MUSINGS];
+      });
 
-    setOverrides((prev) => ({
-      ...prev,
-      localDraftMusings: prev.localDraftMusings.filter(
-        (id) => !remoteIds.has(id) && !builtInIds.has(id)
-      ),
-      editedMusings: [],
-      deletedMusings: [],
-    }));
+      setOverrides((prev) => {
+        const nextDrafts = prev.localDraftMusings.filter(
+          (id) => !remoteIds.has(id) && !builtInIds.has(id)
+        );
+        if (
+          nextDrafts.length === prev.localDraftMusings.length &&
+          prev.editedMusings.length === 0 &&
+          prev.deletedMusings.length === 0
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          localDraftMusings: nextDrafts,
+          editedMusings: [],
+          deletedMusings: [],
+        };
+      });
 
-    if (markPending) {
-      setPendingSync({ journals: remoteJournals, syncedAt: Date.now() });
-    }
-  };
+      if (markPending) {
+        setPendingSync({ journals: remoteJournals, syncedAt: Date.now() });
+      }
+    },
+    []
+  );
 
   const syncPublishedPoems = useCallback(
     (remotePoems: Poem[], markPending = false) => {
       const remoteIds = new Set(remotePoems.map((p) => p.id));
-      const localDraftSet = new Set(overrides.localDraftPoems);
+      const localDraftSet = new Set(overridesRef.current.localDraftPoems);
 
       setPoems((prev) => {
         const remainingLocalDrafts = prev.filter(
@@ -392,18 +409,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return [...remainingLocalDrafts, ...remotePoems];
       });
 
-      setOverrides((prev) => ({
-        ...prev,
-        localDraftPoems: prev.localDraftPoems.filter((id) => !remoteIds.has(id)),
-        editedPoems: [],
-        deletedPoems: [],
-      }));
+      setOverrides((prev) => {
+        const nextDrafts = prev.localDraftPoems.filter((id) => !remoteIds.has(id));
+        if (
+          nextDrafts.length === prev.localDraftPoems.length &&
+          prev.editedPoems.length === 0 &&
+          prev.deletedPoems.length === 0
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          localDraftPoems: nextDrafts,
+          editedPoems: [],
+          deletedPoems: [],
+        };
+      });
 
       if (markPending) {
         setPendingPoemSync({ poems: remotePoems, syncedAt: Date.now() });
       }
     },
-    [overrides.localDraftPoems]
+    []
   );
 
   // Automatically fetch latest centrally published poems for visitors and authors

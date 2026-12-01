@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import {
   Lock,
@@ -231,17 +231,28 @@ export const AdminPage: React.FC = () => {
     }
   }, [showBanner, syncPublishedPoems]);
 
-  // Verify server session on mount
+  const syncFromGitHubRef = useRef(syncFromGitHub);
+  const syncPoemsFromGitHubRef = useRef(syncPoemsFromGitHub);
+  useEffect(() => {
+    syncFromGitHubRef.current = syncFromGitHub;
+    syncPoemsFromGitHubRef.current = syncPoemsFromGitHub;
+  }, [syncFromGitHub, syncPoemsFromGitHub]);
+
+  // Verify server session once on mount
   useEffect(() => {
     localStorage.removeItem("author_admin_auth");
     localStorage.removeItem("author_custom_passkey");
 
     let cancelled = false;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 10000);
+
     const checkSession = async () => {
       try {
         const response = await fetch("/api/admin-auth", {
           method: "GET",
           credentials: "include",
+          signal: controller.signal,
         });
         if (!response.ok) return;
         const data = (await response.json()) as {
@@ -252,11 +263,15 @@ export const AdminPage: React.FC = () => {
         setGithubConfigured(Boolean(data.githubConfigured));
         setIsAuthenticated(Boolean(data.authenticated));
         if (data.authenticated && data.githubConfigured) {
-          await Promise.all([syncFromGitHub(true), syncPoemsFromGitHub(true)]);
+          void Promise.all([
+            syncFromGitHubRef.current(true),
+            syncPoemsFromGitHubRef.current(true),
+          ]);
         }
       } catch {
-        // Ignore offline/network check error
+        // Ignore offline/network/timeout check error and fall back to passkey form
       } finally {
+        window.clearTimeout(timeoutId);
         if (!cancelled) setIsCheckingAuth(false);
       }
     };
@@ -264,8 +279,10 @@ export const AdminPage: React.FC = () => {
     checkSession();
     return () => {
       cancelled = true;
+      window.clearTimeout(timeoutId);
+      controller.abort();
     };
-  }, [syncFromGitHub, syncPoemsFromGitHub]);
+  }, []);
 
   // Handle Server-Verified Login
   const handleLogin = async (e: React.FormEvent) => {
@@ -409,6 +426,14 @@ export const AdminPage: React.FC = () => {
           error?: string;
           commitUrl?: string;
         };
+
+        if (response.status === 401) {
+          setIsAuthenticated(false);
+          setPoemModalOpen(false);
+          setPoemPublishStatus("idle");
+          setAuthError(data.error || "Session expired. Please log in again.");
+          return;
+        }
 
         if (!response.ok || !data.success) {
           setPoemPublishStatus("failed");
